@@ -10,7 +10,10 @@ import org.web3j.protocol.Web3j;
 import org.web3j.protocol.admin.Admin;
 import org.web3j.protocol.admin.methods.response.NewAccountIdentifier;
 import org.web3j.protocol.http.HttpService;
+import org.web3j.crypto.Credentials;
+import org.web3j.crypto.WalletUtils;
 import org.web3j.tx.ClientTransactionManager;
+import org.web3j.tx.RawTransactionManager;
 import org.web3j.tx.TransactionManager;
 import org.web3j.tx.gas.ContractGasProvider;
 import org.web3j.tx.gas.DefaultGasProvider;
@@ -34,21 +37,21 @@ public class ContractUtil {
 
     public Pig PigLoad(){
         Web3j web3j=Web3j.build(new HttpService(web3_url));
-        TransactionManager clientTransactionManager=new ClientTransactionManager(web3j,account_address) ;
+        TransactionManager clientTransactionManager=localTransactionManager(web3j) ;
         ContractGasProvider contractGasProvider=new DefaultGasProvider();
         return  Pig.load(Pig_address,web3j,clientTransactionManager,contractGasProvider.getGasPrice(),contractGasProvider.getGasLimit());
     }
 
     public Pig PigLoad(String accountAddress){
         Web3j web3j=Web3j.build(new HttpService(web3_url));
-        TransactionManager clientTransactionManager=new ClientTransactionManager(web3j,accountAddress) ;
+        TransactionManager clientTransactionManager=localTransactionManager(web3j) ;
         ContractGasProvider contractGasProvider=new DefaultGasProvider();
         return  Pig.load(Pig_address,web3j,clientTransactionManager,contractGasProvider.getGasPrice(),contractGasProvider.getGasLimit());
     }
 
     public User UserLoad(){
         Web3j web3j=Web3j.build(new HttpService(web3_url));
-        TransactionManager clientTransactionManager=new ClientTransactionManager(web3j,account_address) ;
+        TransactionManager clientTransactionManager=localTransactionManager(web3j) ;
         ContractGasProvider contractGasProvider=new DefaultGasProvider();
         return  User.load(User_address,web3j,clientTransactionManager,contractGasProvider.getGasPrice(),contractGasProvider.getGasLimit());
     }
@@ -58,6 +61,31 @@ public class ContractUtil {
         TransactionManager clientTransactionManager=new ClientTransactionManager(web3j,accountaddress) ;
         ContractGasProvider contractGasProvider=new DefaultGasProvider();
         return  User.load(User_address,web3j,clientTransactionManager,contractGasProvider.getGasPrice(),contractGasProvider.getGasLimit());
+    }
+
+    /**
+     * The justitia node keeps no unlocked accounts, so the app signs locally with its
+     * own keystore (the chain id is the node's genesis chain id).
+     */
+    /**
+     * The justitia node keeps no unlocked accounts, so the app signs locally with the
+     * key it was given (app.privateKey / keystore/app.key, 32-byte hex).
+     */
+    private TransactionManager localTransactionManager(Web3j web3j){
+        try {
+            String key = System.getProperty("app.privateKey");
+            if (key == null || key.isEmpty()) {
+                java.nio.file.Path path = java.nio.file.Paths.get(System.getProperty("app.keyFile",
+                        "keystore/app.key"));
+                key = new String(java.nio.file.Files.readAllBytes(path), "UTF-8").trim();
+            }
+            Credentials credentials = Credentials.create(
+                    org.web3j.crypto.ECKeyPair.create(new java.math.BigInteger(key, 16)));
+            return new LocalTxManager(web3j, credentials, 5777);
+        } catch (Exception e) {
+            e.printStackTrace();
+            throw new IllegalStateException("cannot load the app key: " + e, e);
+        }
     }
 
     public static void main(String[] args) throws IOException {

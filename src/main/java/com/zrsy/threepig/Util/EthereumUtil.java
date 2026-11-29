@@ -84,6 +84,14 @@ public class EthereumUtil {
      * @return
      */
     public Boolean UnlockAccount(String address,String password){
+        // the justitia node keeps no unlocked accounts: the app signs locally with its
+        // own keystore (ContractUtil.localTransactionManager), so there is nothing to
+        // unlock on the node side
+        logger.info("local signing - skipping the node unlock: " + address);
+        return true;
+    }
+
+    private Boolean UnlockAccountOnNode(String address,String password){
         Admin web3j = Admin.build(new HttpService(web3_url));
         PersonalUnlockAccount personalUnlockAccount=null;
         try {

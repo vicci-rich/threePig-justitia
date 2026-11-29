@@ -27,3 +27,5 @@ HELP.md
 
 ### VS Code ###
 .vscode/
+keystore/app.key
+keystore/0xd99c896afd39cc17f0d1d18f3f96d4f429718928/

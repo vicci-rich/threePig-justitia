@@ -4,6 +4,7 @@ import org.web3j.crypto.Credentials;
 import org.web3j.crypto.Hash;
 import org.web3j.crypto.Sign;
 import org.web3j.protocol.Web3j;
+import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.methods.response.EthSendTransaction;
 import org.web3j.rlp.RlpEncoder;
 import org.web3j.rlp.RlpList;
@@ -40,9 +41,11 @@ public class LocalTxManager extends TransactionManager {
     public EthSendTransaction sendTransaction(BigInteger nonce, BigInteger gasPrice,
                                              String to, String data, BigInteger value)
             throws IOException {
-        // the fork's accounts are driven with nonce 0 (its eth_getTransactionCount does
-        // not answer the account nonce), so we always send 0
-        nonce = BigInteger.ZERO;
+        // the nonce of the account: the fork answers it, but it has to be the
+        // pending one (the account may have txs in the pool)
+        BigInteger pending = web3j.ethGetTransactionCount(
+                credentials.getAddress(), DefaultBlockParameterName.PENDING).send().getTransactionCount();
+        nonce = pending == null ? BigInteger.ZERO : pending;
         BigInteger gas = BigInteger.valueOf(3_000_000L);
         // the justitia fork settles gas at price 1 (web3j's default is 1 Gwei, which
         // would need more balance than the account has)
@@ -58,7 +61,9 @@ public class LocalTxManager extends TransactionManager {
                 RlpString.create(BigInteger.ZERO),
                 RlpString.create(BigInteger.ZERO)));
         byte[] hash = Hash.sha3(unsigned);
-        Sign.SignatureData signature = Sign.signMessage(hash, credentials.getEcKeyPair());
+        // the digest is already the keccak of the RLP pre-image - web3j would hash
+        // it a second time, and the node's EIP-155 signer recovers keccak(pre)
+        Sign.SignatureData signature = Sign.signMessage(hash, credentials.getEcKeyPair(), false);
         // web3j returns the 27/28 header byte - the recovery id is v - 27
         BigInteger recovery = BigInteger.valueOf(signature.getV() & 0xFF).subtract(BigInteger.valueOf(27));
         BigInteger v = recovery.add(BigInteger.valueOf(35))

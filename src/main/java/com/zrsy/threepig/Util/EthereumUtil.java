@@ -39,6 +39,9 @@ public class EthereumUtil {
     @Value("${web3_url}")
     private String web3_url;
 
+    @Value("${local_keypath}")
+    private String local_keypath;
+
     @Value("${account_address}")
     private String from;
 
@@ -50,15 +53,24 @@ public class EthereumUtil {
      * @return address
      */
     public String createNewAccount(String password) {
-        Admin web3j = Admin.build(new HttpService(web3_url));
-        NewAccountIdentifier newAccountIdentifier = null;
+        // the justitia node has no personal_* API: the account is created here, the
+        // key pair is written into the keystore in the web3j format (the layout the
+        // app reads it back from)
         try {
-            newAccountIdentifier = web3j.personalNewAccount(password).send();
-        } catch (IOException e) {
+            org.web3j.crypto.ECKeyPair keyPair = org.web3j.crypto.Keys.createEcKeyPair();
+            String address = org.web3j.crypto.Keys.getAddress(keyPair);
+            java.io.File dir = new java.io.File(local_keypath + address);
+            if (!dir.exists() && !dir.mkdirs()) {
+                logger.error("cannot create the keystore directory " + dir.getAbsolutePath());
+                return null;
+            }
+            WalletUtils.generateWalletFile(password, keyPair, dir, false);
+            logger.info("new account created in the local keystore: " + address);
+            return address;
+        } catch (Exception e) {
             e.printStackTrace();
             return null;
         }
-        return newAccountIdentifier.getAccountId();
     }
 
     /**

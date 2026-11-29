@@ -35,6 +35,9 @@ public class ContractUtil {
     @Value("${account_address}")
     private String account_address;
 
+    @Value("${local_keypath}")
+    private String local_keypath;
+
     public Pig PigLoad(){
         Web3j web3j=Web3j.build(new HttpService(web3_url));
         TransactionManager clientTransactionManager=localTransactionManager(web3j) ;
@@ -64,6 +67,31 @@ public class ContractUtil {
     }
 
     /**
+     * The justitia node keeps no unlocked accounts, so a contract that has to be
+     * called by another account signs with that account's key: the keystore file of
+     * the account is read with its password.
+     */
+    public User UserLoad(String accountaddress, String password){
+        Web3j web3j=Web3j.build(new HttpService(web3_url));
+        TransactionManager clientTransactionManager=localTransactionManager(web3j, keystoreFile(accountaddress), password) ;
+        ContractGasProvider contractGasProvider=new DefaultGasProvider();
+        return  User.load(User_address,web3j,clientTransactionManager,contractGasProvider.getGasPrice(),contractGasProvider.getGasLimit());
+    }
+
+    private String keystoreFile(String accountaddress){
+        java.io.File dir = new java.io.File(local_keypath + accountaddress);
+        java.io.File[] files = dir.listFiles();
+        if (files != null) {
+            for (java.io.File f : files) {
+                if (f.getName().startsWith("UTC--")) {
+                    return f.getAbsolutePath();
+                }
+            }
+        }
+        throw new IllegalStateException("no keystore file for " + accountaddress);
+    }
+
+    /**
      * The justitia node keeps no unlocked accounts, so the app signs locally with its
      * own keystore (the chain id is the node's genesis chain id).
      */
@@ -71,6 +99,16 @@ public class ContractUtil {
      * The justitia node keeps no unlocked accounts, so the app signs locally with the
      * key it was given (app.privateKey / keystore/app.key, 32-byte hex).
      */
+    private TransactionManager localTransactionManager(Web3j web3j, String keystoreFile, String password){
+        try {
+            Credentials credentials = WalletUtils.loadCredentials(password, keystoreFile);
+            return new LocalTxManager(web3j, credentials, 5777);
+        } catch (Exception e) {
+            e.printStackTrace();
+            throw new IllegalStateException("cannot load the keystore file " + keystoreFile + ": " + e, e);
+        }
+    }
+
     private TransactionManager localTransactionManager(Web3j web3j){
         try {
             String key = System.getProperty("app.privateKey");

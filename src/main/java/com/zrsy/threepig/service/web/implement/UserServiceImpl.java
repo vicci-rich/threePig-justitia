@@ -27,6 +27,9 @@ public class UserServiceImpl implements UserService {
     @Value("${local_keypath}")
     private String local_keypath;
 
+    @Value("${register_funding:100000000000000000000}")
+    private String register_funding;
+
     @Value("${ssh_keypath}")
     private String ssh_keypath;
 
@@ -60,19 +63,24 @@ public class UserServiceImpl implements UserService {
         logger.info("新用户地址：" + address);
         logger.info("开始获取秘钥");
         User user = contractUtil.UserLoad();
-        User user1=contractUtil.UserLoad(address);
+        // the new account signs with its own key (the justitia node keeps no
+        // unlocked accounts)
+        User user1=contractUtil.UserLoad(address, password);
         if (downloadKeystore(address)) {
             try {
                 ethereumUtil.UnlockAccount();
                 logger.info("开始进行转账！！");
-                BigInteger value = Convert.toWei("100.0", Convert.Unit.ETHER).toBigInteger();
+                BigInteger value = new BigInteger(register_funding);
                 user.transfer(address,value).send();
                 logger.info("对账户进行解锁！！");
                 ethereumUtil.UnlockAccount(address, password);
                 Thread.sleep(10000);
                 TransactionReceipt transactionReceipt = user1.registerUser(map.get("username").toString(), map.get("email").toString()).send();
-                List<User.NewRegisterUserEventResponse> responses = user.getNewRegisterUserEvents(transactionReceipt);
-                if (responses.get(0).status.intValue() == 1) {
+                // the fork's receipts carry no logs, so the result is read from the
+                // RBAC contract instead of the NewRegisterUser event
+                Tuple6<String, String, String, String, String, BigInteger> info =
+                        user.getUserInfoByAddress(address).send();
+                if (info != null && info.getValue1() != null && !info.getValue1().isEmpty()) {
                     logger.info("注册成功!!");
                     parserResult.setStatus(ParserResult.SUCCESS);
                     parserResult.setMessage("success");
@@ -97,6 +105,17 @@ public class UserServiceImpl implements UserService {
      * @return
      */
     private boolean downloadKeystore(String address) {
+        // the account was created locally, so its key is already in the keystore
+        java.io.File dir = new java.io.File(local_keypath + address);
+        java.io.File[] files = dir.listFiles();
+        if (files != null) {
+            for (java.io.File f : files) {
+                if (f.getName().startsWith("UTC--")) {
+                    logger.info("the keystore of " + address + " is local already");
+                    return true;
+                }
+            }
+        }
         String path = address.substring(2, address.length());
         String sshPath;
         if (sshUtil.login()) {
